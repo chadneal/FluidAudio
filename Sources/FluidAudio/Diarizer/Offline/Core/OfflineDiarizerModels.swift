@@ -85,7 +85,16 @@ public struct OfflineDiarizerModels: Sendable {
         logger.info("Loading offline diarization models from \(modelsDirectory.path)")
 
         let loadStart = Date()
-        let inferenceComputeUnits: MLComputeUnits = .all
+        // Respect the caller's MLModelConfiguration.computeUnits (the param this
+        // function already accepts but historically ignored), defaulting OFF the
+        // Apple Neural Engine. On device, .all routes the WeSpeaker embedding
+        // model to the ANE, whose reduced-precision embeddings cannot separate
+        // similar voices (Mac<->iOS divergence, FluidInference/FluidAudio#513);
+        // CPU/GPU separates them. The fbank front-end below already pins
+        // .cpuOnly "for consistency" for the same reason. Default .cpuAndGPU so
+        // every load path (including lazy process()) stays off the ANE unless a
+        // caller explicitly opts back in via configuration.computeUnits.
+        let inferenceComputeUnits: MLComputeUnits = configuration?.computeUnits ?? .cpuAndGPU
 
         let segmentationAndEmbeddingNames: [String] = [
             ModelNames.OfflineDiarizer.segmentationPath,
